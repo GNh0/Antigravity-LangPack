@@ -1,0 +1,19 @@
+<UserControl x:Class="LanguagePackSetup.Views.MessageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:LanguagePackSetup.Views"
+             Style="{StaticResource Screen}">
+  <DockPanel LastChildFill="False">
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="{Binding Heading}"/>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Detail}" Text="{Binding Detail}"/>
+    <Grid DockPanel.Dock="Bottom">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition/>
+        <ColumnDefinition Width="10"/>
+        <ColumnDefinition/>
+      </Grid.ColumnDefinitions>
+      <Button x:Name="Secondary" Style="{StaticResource SecondaryButton}" Content="{Binding SecondaryText}" Command="{Binding SecondaryCommand}"/>
+      <Button x:Name="Primary" Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="{Binding PrimaryText}" Command="{Binding PrimaryCommand}"/>
+    </Grid>
+  </DockPanel>
+</UserControl>

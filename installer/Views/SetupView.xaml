@@ -1,0 +1,22 @@
+<UserControl x:Class="LanguagePackSetup.Views.SetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:LanguagePackSetup.Views"
+             Style="{StaticResource Screen}">
+  <DockPanel LastChildFill="False">
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="{Binding Heading}"/>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Detail}" Text="{Binding Detail}"/>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0" LastChildFill="False">
+      <Button Style="{StaticResource LinkButton}" Content="{v:Text Browse}" Command="{Binding BrowseCommand}" ToolTip="{Binding AppDir}"
+              Visibility="{Binding IsFound, Converter={StaticResource BoolToVisibility}}"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{v:Text Restore}" Command="{Binding RestoreCommand}"
+              Visibility="{Binding CanRestore, Converter={StaticResource BoolToVisibility}}"/>
+    </DockPanel>
+    <Button DockPanel.Dock="Bottom" Style="{StaticResource PrimaryButton}" Content="{Binding InstallText}" Command="{Binding InstallCommand}" IsDefault="True"/>
+    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Text="{v:Text LanguageHint}"/>
+    <ComboBox DockPanel.Dock="Bottom" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" IsEnabled="{Binding IsFound}"
+              AutomationProperties.Name="{v:Text Language}"/>
+    <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Label}" Text="{v:Text Language}"/>
+  </DockPanel>
+</UserControl>

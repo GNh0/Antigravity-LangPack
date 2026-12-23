@@ -1,0 +1,18 @@
+{
+  "Notifications": [
+    "fr"
+  ],
+  "Skills": [
+    "de"
+  ],
+  "Plugins": [
+    "sv"
+  ],
+  "Agents": [
+    "fr",
+    "nl"
+  ],
+  "Subagents": [
+    "nl"
+  ]
+}

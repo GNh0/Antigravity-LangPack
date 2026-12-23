@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace AntigravityLangpackInstaller
+namespace LanguagePackSetup.Services
 {
     internal static class HookMarkers
     {
@@ -44,32 +44,14 @@ namespace AntigravityLangpackInstaller
             return string.IsNullOrEmpty(after) ? before : before + "\n" + after;
         }
 
-        public static string ApplyMainHook(string src)
+        private static string Wrap(string start, string body, string end)
         {
-            string clean = StripBlock(src, MainStart, MainEnd);
-            string hook = string.Join("\n", new[]
-            {
-                "",
-                MainStart,
-                ";(function __agyLangpackMainBootstrap() {",
-                "  try {",
-                "    const _fs = require(\"fs\");",
-                "    const _os = require(\"os\");",
-                "    const _path = require(\"path\");",
-                "    const _ptr = _path.join(_os.homedir(), \".antigravity-langpack\", \"runtime.json\");",
-                "    if (!_fs.existsSync(_ptr)) return;",
-                "    const _meta = JSON.parse(_fs.readFileSync(_ptr, \"utf8\"));",
-                "    if (_meta && _meta.mainBridge && _fs.existsSync(_meta.mainBridge)) {",
-                "      require(_meta.mainBridge).init(require(\"electron\"));",
-                "    }",
-                "  } catch (err) {",
-                "    try { console.error(\"[agy-langpack] main bootstrap failed:\", err); } catch {}",
-                "  }",
-                "})();",
-                MainEnd,
-                ""
-            });
-            return clean + hook;
+            return "\n" + start + "\n;" + body.Trim() + "\n" + end + "\n";
+        }
+
+        public static string ApplyMainHook(string src, string hook)
+        {
+            return StripBlock(src, MainStart, MainEnd) + Wrap(MainStart, hook, MainEnd);
         }
 
         public static string RemoveMainHook(string src)
@@ -77,28 +59,9 @@ namespace AntigravityLangpackInstaller
             return StripBlock(src, MainStart, MainEnd);
         }
 
-        public static string ApplyPreloadHook(string src, string domEngineSource)
+        public static string ApplyPreloadHook(string src, string hook)
         {
-            string clean = StripBlock(src, PreloadStart, PreloadEnd);
-            string hook = string.Join("\n", new[]
-            {
-                "",
-                PreloadStart,
-                ";(function __agyLangpackPreloadBootstrap() {",
-                "  try {",
-                "    const { ipcRenderer } = require(\"electron\");",
-                domEngineSource,
-                "    if (typeof __agyLangpackStartDomEngine === \"function\") {",
-                "      __agyLangpackStartDomEngine(ipcRenderer);",
-                "    }",
-                "  } catch (err) {",
-                "    try { console.error(\"[agy-langpack] preload bootstrap failed:\", err); } catch {}",
-                "  }",
-                "})();",
-                PreloadEnd,
-                ""
-            });
-            return clean + hook;
+            return StripBlock(src, PreloadStart, PreloadEnd) + Wrap(PreloadStart, hook, PreloadEnd);
         }
 
         public static string RemovePreloadHook(string src)
@@ -194,6 +157,47 @@ namespace AntigravityLangpackInstaller
                 cur = nextObj as Dictionary<string, object>;
             }
             return cur;
+        }
+
+        /// <summary>False when an entry is cut off or no longer matches its checksum.</summary>
+        public static bool IsIntact(string asarPath)
+        {
+            using (var fs = new FileStream(asarPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                Dictionary<string, object> tree;
+                long dataOffset;
+                ReadHeader(fs, out tree, out dataOffset);
+                return IsIntact(fs, tree, dataOffset);
+            }
+        }
+
+        private static bool IsIntact(FileStream fs, Dictionary<string, object> node, long dataOffset)
+        {
+            object files;
+            if (node.TryGetValue("files", out files))
+            {
+                foreach (object child in ((Dictionary<string, object>)files).Values)
+                {
+                    if (!IsIntact(fs, (Dictionary<string, object>)child, dataOffset)) return false;
+                }
+                return true;
+            }
+            if (node.ContainsKey("link") || IsTruthy(node, "unpacked")) return true;
+
+            int size = Convert.ToInt32(node["size"], CultureInfo.InvariantCulture);
+            long start = dataOffset + long.Parse(Convert.ToString(node["offset"], CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            if (size < 0 || start < dataOffset || start + size > fs.Length) return false;
+
+            object value;
+            var integrity = node.TryGetValue("integrity", out value) ? value as Dictionary<string, object> : null;
+            if (integrity == null || Convert.ToString(integrity["algorithm"]) != "SHA256") return true;
+            var bytes = new byte[size];
+            fs.Position = start;
+            ReadExact(fs, bytes, 0, size);
+            using (var sha = SHA256.Create())
+            {
+                return ToHex(sha.ComputeHash(bytes)) == Convert.ToString(integrity["hash"]);
+            }
         }
 
         public static string ReadFileText(string asarPath, string relPath)

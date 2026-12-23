@@ -4,3 +4,6 @@ collected-todo.json
 node_modules/
 .DS_Store
 Thumbs.db
+dist/assets/
+bin/
+obj/

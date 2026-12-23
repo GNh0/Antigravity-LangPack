@@ -1,7 +1,7 @@
 {
   "name": "antigravity-langpack",
-  "version": "0.1.0",
-  "description": "Antigravity Desktop App용 비공식 언어팩 (한국어 기본 포함, 실시간 토글 및 미번역 수집기 지원)",
+  "version": "0.2.0",
+  "description": "Antigravity 데스크톱 앱용 비공식 언어팩",
   "private": true,
   "bin": {
     "agy-langpack": "./cli.js"
@@ -10,8 +10,6 @@
     "install-pack": "node cli.js install",
     "uninstall-pack": "node cli.js uninstall",
     "status": "node cli.js status",
-    "missing": "node cli.js missing",
-    "merge": "node tools/merge-missing.js",
     "validate": "node tools/validate.js",
     "build-exe": "powershell -NoProfile -ExecutionPolicy Bypass -File installer/build-exe.ps1",
     "test": "node test/test-all.js"

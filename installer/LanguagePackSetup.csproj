@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>LanguagePackSetup</RootNamespace>
+    <AssemblyName>Antigravity-LanguagePack-Setup</AssemblyName>
+    <Product>Antigravity Language Pack</Product>
+    <AssemblyTitle>Antigravity Language Pack Setup</AssemblyTitle>
+    <Company>Antigravity-LangPack</Company>
+    <Version>0.2.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssetsDir>$(MSBuildThisFileDirectory)..\dist\assets\</AssetsDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+    <Resource Include="app.ico" />
+    <EmbeddedResource Include="$(AssetsDir)main-hook.js" LogicalName="main-hook.js" />
+    <EmbeddedResource Include="$(AssetsDir)preload-hook.js" LogicalName="preload-hook.js" />
+    <EmbeddedResource Include="$(AssetsDir)languages.json" LogicalName="languages.json" />
+  </ItemGroup>
+</Project>

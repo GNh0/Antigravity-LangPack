@@ -1,0 +1,11 @@
+<UserControl x:Class="LanguagePackSetup.Views.ProgressView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="clr-namespace:LanguagePackSetup.Views"
+             Style="{StaticResource Screen}">
+  <DockPanel LastChildFill="False">
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="{Binding Heading}"/>
+    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Detail}" Text="{Binding Detail}"/>
+    <ProgressBar DockPanel.Dock="Bottom" Margin="0,0,0,20" v:Smooth.Value="{Binding Percent}" AutomationProperties.Name="{Binding Heading}"/>
+  </DockPanel>
+</UserControl>

@@ -1,107 +1,58 @@
 #!/usr/bin/env node
 'use strict';
-
 /**
- * 언어팩(locales/*.json) 유효성 검사 도구
- * - JSON 파싱 가능 여부
- * - 필수 메타 필드 확인
- * - 카테고리 간 중복 원문 키 감지
- * - 빈 번역/타입 오류 검사
- * - 정규식 패턴 컴파일 및 캡처 그룹($1, $2 등) 검증
+ * Checks every locales/<language>.json:
+ *   node tools/validate.js [official-catalog.json]
+ * With the app's English catalog (http://127.0.0.1:<port>/i18n/en.json) it also
+ * reports entries the app has meanwhile translated itself.
  */
-
 const fs = require('fs');
-const path = require('path');
+const { loadPacks } = require('../lib/hooks');
 
-const LOCALES_DIR = path.resolve(__dirname, '..', 'locales');
+const SLOT = /\{\w+\}|\$\w+\$/g;
+const slots = (text) => (text.match(SLOT) || []).sort().join(' ');
 
-function validateLocaleFile(filePath) {
-  const errors = [];
-  const warnings = [];
-  let data;
-
-  try {
-    data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch (err) {
-    return { errors: [`JSON 파싱 실패: ${err.message}`], warnings, stats: { strings: 0, patterns: 0 } };
-  }
-
-  if (!data.meta || !data.meta.locale || !data.meta.name) {
-    errors.push('meta.locale 또는 meta.name이 누락되었습니다.');
-  }
-
-  const seenKeys = new Map();
-  let stringCount = 0;
-
-  if (!data.strings || typeof data.strings !== 'object') {
-    errors.push('strings 객체가 누락되었습니다.');
-  } else {
-    for (const [cat, val] of Object.entries(data.strings)) {
-      if (typeof val === 'string') {
-        if (!val.trim()) errors.push(`빈 번역값: "${cat}"`);
-        stringCount++;
-        seenKeys.set(cat, '(root)');
-      } else if (val && typeof val === 'object') {
-        for (const [k, v] of Object.entries(val)) {
-          if (typeof v !== 'string' || !v.trim()) {
-            errors.push(`빈/비문자열 번역값: [${cat}] "${k}"`);
-          }
-          if (seenKeys.has(k)) {
-            warnings.push(`중복 원문 키 "${k}" (${seenKeys.get(k)} 및 ${cat})`);
-          } else {
-            seenKeys.set(k, cat);
-          }
-          stringCount++;
-        }
-      } else {
-        errors.push(`strings.${cat} 값이 잘못된 타입입니다.`);
-      }
+/** @returns {string[]} problems, empty when all is well */
+function validate(packs) {
+  const problems = [];
+  const languages = Object.keys(packs);
+  const count = new Map();
+  for (const language of languages) {
+    const seen = Object.keys(packs[language]);
+    for (const key of seen) count.set(key, (count.get(key) || 0) + 1);
+    for (const [key, value] of Object.entries(packs[language])) {
+      const at = `${language}: "${key.slice(0, 60)}"`;
+      if (typeof value !== 'string' || !value.trim()) problems.push(`${at} is empty`);
+      else if (value !== value.trim() || key !== key.trim()) problems.push(`${at} has spaces at the ends`);
+      else if (slots(key) !== slots(value)) problems.push(`${at} changed its placeholders: "${value}"`);
     }
   }
-
-  let patternCount = 0;
-  if (Array.isArray(data.patterns)) {
-    for (let i = 0; i < data.patterns.length; i++) {
-      const p = data.patterns[i];
-      if (!p || typeof p.regex !== 'string' || typeof p.replace !== 'string') {
-        errors.push(`patterns[${i}]에 regex 또는 replace가 누락되었습니다.`);
-        continue;
-      }
-      try {
-        new RegExp(p.regex, p.flags || '');
-        patternCount++;
-      } catch (err) {
-        errors.push(`patterns[${i}] 정규식 오류 (${p.regex}): ${err.message}`);
-      }
+  // A template or a common string that only a few languages lack was forgotten there.
+  for (const [key, n] of count) {
+    if (n < languages.length && (n >= languages.length * 0.9 || (n > 1 && SLOT.test(key)))) {
+      const missing = languages.filter((l) => !(key in packs[l]));
+      const same = missing.every((l) => SAME_AS_ENGLISH[key]?.includes(l));
+      if (!same) problems.push(`"${key.slice(0, 60)}" is missing in ${missing.join(', ')}`);
     }
+    SLOT.lastIndex = 0;
   }
-
-  return { errors, warnings, stats: { strings: stringCount, patterns: patternCount } };
+  return problems;
 }
+
+/** Words that are spelled as in English there. */
+const SAME_AS_ENGLISH = JSON.parse(fs.readFileSync(require.resolve('./same-as-english.json'), 'utf8'));
 
 if (require.main === module) {
-  const files = fs
-    .readdirSync(LOCALES_DIR)
-    .filter((f) => f.endsWith('.json') && f !== 'glossary.json');
-
-  let hasErrors = false;
-  for (const file of files) {
-    const full = path.join(LOCALES_DIR, file);
-    const res = validateLocaleFile(full);
-    console.log(`[검사] ${file} -> 문구 ${res.stats.strings}개, 패턴 ${res.stats.patterns}개`);
-    for (const w of res.warnings) {
-      console.log(`  [경고] ${w}`);
-    }
-    for (const e of res.errors) {
-      console.error(`  [오류] ${e}`);
-      hasErrors = true;
-    }
+  const packs = loadPacks();
+  const problems = validate(packs);
+  problems.forEach((p) => console.error(p));
+  if (process.argv[2]) {
+    const official = new Set(Object.values(JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))).map((e) => e.message));
+    const known = Object.keys(packs.ko || {}).filter((key) => official.has(key));
+    console.log(`${known.length} entries also exist in the official catalog${known.length ? `: ${known.join(' | ').slice(0, 600)}` : ''}`);
   }
-
-  if (hasErrors) {
-    process.exit(1);
-  }
-  console.log('[통과] 모든 언어팩 파일이 유효합니다.');
+  console.log(`${Object.keys(packs).length} languages, ${problems.length} problems`);
+  process.exitCode = problems.length ? 1 : 0;
 }
 
-module.exports = { validateLocaleFile };
+module.exports = { validate };

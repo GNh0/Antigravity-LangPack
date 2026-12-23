@@ -1,85 +1,61 @@
-# Antigravity-LangPack
+# Antigravity 언어팩
 
-Google **Antigravity Desktop App**에 **언어 설정(Language Setting)** 기능을 추가해 주는 비공식 다국어 언어팩입니다.
+Google **Antigravity 데스크톱 앱**을 한국어를 비롯한 30개 언어로 쓸 수 있게 해 주는 비공식 언어팩입니다.
 
-## 지원 언어 (총 16개)
+![설치 화면](docs/installer.png)
 
-| 코드 | 언어 | 문구 / 동적 패턴 |
-| :--- | :--- | :--- |
-| `en` | English (Original) | 기본 원본 |
-| `ko` | 한국어 (Korean) | 273 / 22 |
-| `ja` | 日本語 (Japanese) | 273 / 22 |
-| `zh-CN` | 中文 (简体) | 273 / 22 |
-| `zh-TW` | 繁體中文 (Traditional Chinese) | 273 / 22 |
-| `es` | Español (Spanish) | 273 / 22 |
-| `fr` | Français (French) | 273 / 22 |
-| `de` | Deutsch (German) | 273 / 22 |
-| `it` | Italiano (Italian) | 273 / 22 |
-| `pt-BR` | Português (Brasil) | 273 / 22 |
-| `ru` | Русский (Russian) | 273 / 22 |
-| `vi` | Tiếng Việt (Vietnamese) | 273 / 22 |
-| `th` | ไทย (Thai) | 273 / 22 |
-| `id` | Bahasa Indonesia (Indonesian) | 273 / 22 |
-| `tr` | Türkçe (Turkish) | 273 / 22 |
-| `pl` | Polski (Polish) | 273 / 22 |
+## 설치
 
-> `locales/` 폴더에 새 `<언어코드>.json` 파일을 추가하면 Antigravity 설정 화면의 언어 드롭다운에 자동으로 표시됩니다.
+1. [Releases](https://github.com/GNh0/Antigravity-LangPack/releases)에서 `Antigravity-LanguagePack-Setup.exe`를 받아 실행합니다.
+2. 표시 언어를 고르고 **설치**를 누릅니다.
 
-## 핵심 특징
+Antigravity가 설치된 폴더는 자동으로 찾습니다. Antigravity가 켜져 있으면 닫아도 되는지 먼저 묻고, 설치가 끝나면 다시 엽니다.
 
-- **단일 GUI 설치기 (`dist/Antigravity-LanguagePack-Setup.exe`)**: Node.js나 터미널 없이 파일 1개만 더블클릭해 설치·복구 가능 (16개 언어 전부 내장)
-- **Antigravity 설정(Settings) 화면에 `언어 (Language)` 항목 자동 추가**:
-  - 설치 후 Antigravity의 **Settings** 화면을 열면 현재 다크/라이트 테마에 맞춘 언어 선택 드롭다운이 나타납니다.
-  - 원하는 언어를 선택하면 **앱 재시작 없이 즉시 전체 UI가 변환**됩니다.
-  - 상단 메뉴바 `Language` 메뉴와 `Ctrl+Alt+L` 단축키로도 즉시 전환 가능
-- **안전한 원본 백업 & 100% 복구**: 설치 시 `app.asar.langpack.bak` 자동 생성, 설치기의 **[원본으로 복구]** 버튼 한 번으로 원상 복귀
-- **사용자 콘텐츠 보호**: 채팅 메시지 본문, 코드 블록(`<pre>`, `<code>`), 입력창, 터미널 영역은 번역 제외
-- **미번역 자동 수집기 (Collector)**: 앱 업데이트로 새 메뉴가 생겼을 때 미번역 영문 UI만 자동 수집 → AI 일괄 번역 → 병합
+> 코드 서명이 없는 프로그램이라 Windows가 "PC 보호" 창을 띄울 수 있습니다. **추가 정보 > 실행**을 누르면 됩니다.
 
-## 설치 방법 (Windows 일반 사용자)
+## 언어 바꾸기
 
-1. [Releases](https://github.com/GNh0/Antigravity-LangPack/releases) 또는 [`dist/Antigravity-LanguagePack-Setup.exe`](dist/Antigravity-LanguagePack-Setup.exe)를 다운로드해 더블클릭합니다.
-2. 초기 언어를 선택하고 **[언어팩 설치 / 업데이트]** 버튼을 누릅니다. (실행 중인 Antigravity는 확인 후 자동 종료 → 적용 → 자동 재실행됩니다.)
-3. Antigravity의 **Settings(설정)** 화면에 생긴 **`언어 (Language)`** 항목에서 언제든 16개 언어 중 원하는 언어로 바꿀 수 있습니다.
-4. 제거하려면 같은 설치기에서 **[원본으로 복구 (제거)]** 버튼을 누르면 됩니다.
+Antigravity의 **설정 > 일반 > 애플리케이션**에 **언어** 항목이 생깁니다. 바꾸면 앱을 다시 켜지 않아도 바로 적용됩니다.
 
-## 프로젝트 구조
+![설정 화면의 언어 항목](docs/settings.png)
 
-```text
-Antigravity-LangPack/
-├── dist/
-│   └── Antigravity-LanguagePack-Setup.exe   # 단일 파일 GUI 설치기 (16개 언어 내장)
-├── installer/
-│   ├── Program.cs                           # WinForms GUI 설치기 소스
-│   ├── AsarPatcher.cs                       # 순수 C# ASAR 리더/패처
-│   └── build-exe.ps1                        # .exe 빌드 스크립트
-├── locales/                                 # 15개 번역 JSON + glossary.json
-├── runtime/
-│   ├── main-bridge.js                       # Main 프로세스 IPC + 핫리로드 + Language 메뉴
-│   └── dom-engine.js                        # Preload DOM 번역 + Settings 언어 항목 주입 + Collector
-├── lib/
-│   ├── asar.js                              # 순수 Node.js ASAR 패처 (CLI용)
-│   ├── hooks.js                             # 마커 기반 훅 삽입/제거
-│   └── paths.js                             # 경로 탐지 및 설정 관리
-├── tools/
-│   ├── validate.js                          # 언어팩 JSON/정규식/중복 키 검증기
-│   └── merge-missing.js                     # 수집된 미번역 추출/병합 도구
-├── cli.js                                   # 개발자/macOS·Linux용 CLI
-└── test/
-    └── test-all.js                          # 자동화 테스트
-```
+## 원본으로 되돌리기
 
-## 번역 추가 & `.exe` 다시 빌드하기 (개발자용)
+설치 프로그램을 다시 실행해 **원본으로 복구**를 누르면 설치 전 파일로 되돌아갑니다. 대화와 설정은 그대로입니다.
+
+Antigravity가 업데이트되면 언어팩이 사라질 수 있습니다. 그때는 설치 프로그램을 한 번 더 실행하세요.
+
+## 지원 언어
+
+English, 한국어, 日本語, 简体中文, 繁體中文, Français, Deutsch, Italiano, Español, Español latinoamericano, Português (Brasil), Русский, Tiếng Việt, Indonesia, ไทย, Türkçe, हिन्दी, বাংলা, Polski, Nederlands, Filipino, Українська, Melayu, Română, Svenska, සිංහල, Čeština, Suomi, O‘zbek, Қазақ тілі
+
+## 어떻게 동작하나요
+
+- Antigravity 안에는 공식 번역이 이미 들어 있지만 꺼져 있습니다. 언어팩은 이 기능을 켜고, 공식 번역에 빠진 문구만 `locales/`의 번역으로 채웁니다.
+- 언어 항목은 앱의 다른 설정 항목 모양을 그대로 따라갑니다. 앱이 업데이트되어 설정이 추가되거나 위치가 바뀌어도 애플리케이션 카드를 찾아 따라갑니다.
+- 대화 내용, 코드, 입력란, 터미널은 번역하지 않습니다.
+- 스킬 설명처럼 에이전트가 읽는 글과 제품 이름은 영어 그대로 둡니다. 플러그인 설명과 드물게 보이는 일부 문구는 한국어만 번역되어 있습니다.
+
+## 개발
+
+Node.js 18 이상이 필요합니다. 설치 프로그램 빌드에는 .NET SDK도 필요합니다.
 
 ```powershell
-# 1. 수집된 미번역 문구 추출 -> 번역 -> 병합
-node tools/merge-missing.js export collected-todo.json
-node tools/merge-missing.js apply collected-todo.json
+node tools/validate.js      # 번역 파일 검사
+npm test                    # 자동 테스트
+npm run build-exe           # dist/Antigravity-LanguagePack-Setup.exe 빌드
 
-# 2. 모든 언어팩 유효성 검사 및 자동 테스트
-node tools/validate.js
-node test/test-all.js
-
-# 3. 최신 언어팩을 내장한 설치기 .exe 다시 빌드 (약 1초)
-npm run build-exe
+node cli.js status          # 명령줄로 확인 / 설치 / 복구
+node cli.js install --lang ko
+node cli.js uninstall
 ```
+
+| 폴더 | 내용 |
+| --- | --- |
+| `locales/` | 언어별 추가 번역 |
+| `runtime/` | 앱 안에서 도는 코드: 화면(`page.js`), 연결(`preload.js`), 트레이와 대화상자(`main.js`) |
+| `lib/`, `cli.js` | 앱 파일 읽기·수정·복구, 명령줄 도구 |
+| `installer/` | 설치 프로그램 (WPF, MVVM) |
+| `tools/`, `test/` | 번역 검사, 빌드 도구, 자동 테스트 |
+
+이 프로젝트는 Google과 관련이 없습니다.
