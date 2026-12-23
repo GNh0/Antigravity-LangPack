@@ -79,7 +79,9 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
   };
 
   const originalTextMap = new WeakMap();
+  const lastTranslatedTextMap = new WeakMap();
   const originalAttrMap = new WeakMap();
+  const lastTranslatedAttrMap = new WeakMap();
 
   let currentState = null;
   let exactMap = new Map();
@@ -244,6 +246,7 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
         if (node.nodeValue !== orig) {
           node.nodeValue = orig;
         }
+        lastTranslatedTextMap.set(node, orig);
       }
       return;
     }
@@ -251,17 +254,15 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
     let sourceText;
     if (originalTextMap.has(node)) {
       const savedOrig = originalTextMap.get(node);
-      const expectedTranslated = translateString(savedOrig);
-      if (node.nodeValue === expectedTranslated) {
-        return;
-      }
-      // 다른 언어로 전환된 경우 savedOrig 기준으로 재번역해야 함
-      // React가 새 영문 텍스트로 교체했을 때만 savedOrig 갱신
-      if (node.nodeValue !== savedOrig && isCandidateUiEnglish(node.nodeValue)) {
+      const lastWritten = lastTranslatedTextMap.get(node);
+      // 직전에 우리가 쓴 번역문(예: 폴란드어 'Ogólne')이거나 원문 그대로라면
+      // React가 바꾼 게 아니므로 항상 최초 영문 원문(savedOrig) 기준으로 재번역
+      if (node.nodeValue === lastWritten || node.nodeValue === savedOrig) {
+        sourceText = savedOrig;
+      } else {
+        // React가 동적으로 새 텍스트로 교체함 -> 새 원문으로 갱신
         sourceText = node.nodeValue;
         originalTextMap.set(node, sourceText);
-      } else {
-        sourceText = savedOrig;
       }
     } else {
       sourceText = node.nodeValue;
@@ -275,10 +276,13 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
       if (node.nodeValue !== translated) {
         node.nodeValue = translated;
       }
+      lastTranslatedTextMap.set(node, translated);
     } else {
-      // 번역이 없는 새 언어로 전환됐다면 이전 언어 잔재가 남지 않게 원문 복원
       if (originalTextMap.has(node) && node.nodeValue !== sourceText) {
         node.nodeValue = sourceText;
+      }
+      if (originalTextMap.has(node)) {
+        lastTranslatedTextMap.set(node, sourceText);
       }
       queueMissing(sourceText, parent.tagName, 'text');
     }
@@ -288,6 +292,7 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
     if (!el || el.nodeType !== 1 || isExcludedElement(el)) return;
     const activeCode = getActiveLocaleCode();
     let savedAttrs = originalAttrMap.get(el);
+    let lastAttrs = lastTranslatedAttrMap.get(el);
 
     for (const attr of ATTRS) {
       if (!el.hasAttribute(attr)) continue;
@@ -298,6 +303,11 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
         if (savedAttrs && savedAttrs.has(attr)) {
           const orig = savedAttrs.get(attr);
           if (curVal !== orig) el.setAttribute(attr, orig);
+          if (!lastAttrs) {
+            lastAttrs = new Map();
+            lastTranslatedAttrMap.set(el, lastAttrs);
+          }
+          lastAttrs.set(attr, orig);
         }
         continue;
       }
@@ -305,13 +315,12 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
       let sourceVal = curVal;
       if (savedAttrs && savedAttrs.has(attr)) {
         const savedOrig = savedAttrs.get(attr);
-        const expected = translateString(savedOrig);
-        if (curVal === expected) continue;
-        if (curVal !== savedOrig && isCandidateUiEnglish(curVal)) {
+        const lastWritten = lastAttrs ? lastAttrs.get(attr) : undefined;
+        if (curVal === lastWritten || curVal === savedOrig) {
+          sourceVal = savedOrig;
+        } else {
           savedAttrs.set(attr, curVal);
           sourceVal = curVal;
-        } else {
-          sourceVal = savedOrig;
         }
       }
 
@@ -327,9 +336,19 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
         if (curVal !== translated) {
           el.setAttribute(attr, translated);
         }
+        if (!lastAttrs) {
+          lastAttrs = new Map();
+          lastTranslatedAttrMap.set(el, lastAttrs);
+        }
+        lastAttrs.set(attr, translated);
       } else {
-        if (savedAttrs && savedAttrs.has(attr) && curVal !== sourceVal) {
-          el.setAttribute(attr, sourceVal);
+        if (savedAttrs && savedAttrs.has(attr)) {
+          if (curVal !== sourceVal) el.setAttribute(attr, sourceVal);
+          if (!lastAttrs) {
+            lastAttrs = new Map();
+            lastTranslatedAttrMap.set(el, lastAttrs);
+          }
+          lastAttrs.set(attr, sourceVal);
         }
         queueMissing(sourceVal, el.tagName, attr);
       }
