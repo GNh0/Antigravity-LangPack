@@ -10,7 +10,7 @@
     <Product>Antigravity Language Pack</Product>
     <AssemblyTitle>Antigravity Language Pack Setup</AssemblyTitle>
     <Company>Antigravity-LangPack</Company>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

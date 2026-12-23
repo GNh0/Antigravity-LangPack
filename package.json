@@ -1,6 +1,6 @@
 {
   "name": "antigravity-langpack",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Antigravity 데스크톱 앱용 비공식 언어팩",
   "private": true,
   "bin": {

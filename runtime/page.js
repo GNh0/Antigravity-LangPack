@@ -185,7 +185,7 @@ function agyLangpackPage(cfg) {
   // Never touched: what people and agents write, code, terminals and editors.
   const CONTENT = [
     'head',
-    '[data-markdown-root]',
+    '[data-markdown-root]:not([data-testid="nux-card"] *)',
     '[data-testid^="user-message"]',
     '[data-testid="agent-response"]',
     '[contenteditable="true"]',
@@ -213,9 +213,12 @@ function agyLangpackPage(cfg) {
     '[data-testid="csv-file-viewer"]',
   ].join(',');
   // Short or prompt-like texts that could also be somebody's title.
-  const MARKET = '[data-testid="customizations-marketplace"]';
+  const MARKET = '[data-testid="customizations-marketplace"],[data-testid="marketplace-category-chip"]';
   const CUSTOMIZATIONS = '[data-testid*="customization"]';
   const SUGGESTION = '[data-testid^="suggested-action-row"]';
+  const ROLE = '[data-testid^="persona-option"]';
+  const TERMS = '[data-testid="post-onboarding-terms-body"],[data-testid="cloud-resource-disclosure-terms"]';
+  const UPDATE = '[data-testid$="-update-button"]';
   const ONLY_IN = {
     Skills: CUSTOMIZATIONS,
     'Mcp Tools': CUSTOMIZATIONS,
@@ -225,17 +228,55 @@ function agyLangpackPage(cfg) {
     Plugins: CUSTOMIZATIONS,
     Agents: CUSTOMIZATIONS,
     Subagents: CUSTOMIZATIONS,
-    Science: MARKET,
+    Science: `${MARKET},${ROLE}`,
     Business: MARKET,
     'Developer Tools': MARKET,
     'Install {x}': CUSTOMIZATIONS,
     'Build me a web app': SUGGESTION,
     'Add a Gemini feature to my app': SUGGESTION,
     'Bring over my setup from other Agentic Developer Tools': SUGGESTION,
+    'Brief me on my meetings every morning': SUGGESTION,
+    'Catch up on my recent meeting notes': SUGGESTION,
+    'Turn a doc into a slide deck': SUGGESTION,
+    'Summarize a spreadsheet': SUGGESTION,
+    'Check a BigQuery table for anomalies': SUGGESTION,
+    'Build a dashboard from my sheet': SUGGESTION,
+    'Analyze user trends and retention cohorts': SUGGESTION,
+    'Query research databases for recent papers on a topic': SUGGESTION,
+    'Explore the proteins behind our 24-hour body clock.': SUGGESTION,
+    'Predict the functional impact of a genomic variant': SUGGESTION,
+    'Explore the synthesis of aspirin.': SUGGESTION,
+    'Build a page from my Figma design': SUGGESTION,
+    'Turn a screenshot into a web page': SUGGESTION,
+    'Write a design brief from my research': SUGGESTION,
+    'Software Engineering': ROLE,
+    'Knowledge Work': ROLE,
+    'Data & Analytics': ROLE,
+    Design: ROLE,
+    and: TERMS,
+    Continue: '[data-testid="post-onboarding-terms-continue"]',
+    here: '[data-testid="feature-banner"]',
+    Update: UPDATE,
+    'Updating...': UPDATE,
+    'Update {x}': UPDATE,
+    'Updating {x}': UPDATE,
   };
   const TEMPLATES = [
     [/^Install (.+)$/, 'Install {x}'],
     [/^More actions for (.+)$/, 'More actions for {x}'],
+    [/^Update (.+)$/, 'Update {x}'],
+    [/^Updating (.+)$/, 'Updating {x}'],
+  ];
+  // Shelf names the app puts, in English, inside its own translated labels
+  // ("See more in Build with Google").
+  const SHELVES = [
+    'Build with Google',
+    'Productivity & Project Management',
+    'Cloud Hosting & Deployment',
+    'Developer Tools',
+    'More Plugins',
+    'Science',
+    'Business',
   ];
   const ATTRIBUTES = ['aria-label', 'title', 'placeholder'];
   const written = new WeakMap(); // node -> { slot: { source, output } }
@@ -255,6 +296,10 @@ function agyLangpackPage(cfg) {
         const m = re.exec(text);
         if (m && has(ONLY_IN, key) && !element.closest(ONLY_IN[key])) return null;
         if (m && has(pack, key) && !element.closest(CONTENT)) return pack[key].replace('{x}', () => m[1]);
+      }
+      if (element.matches('button') && element.closest(MARKET) && !element.closest('[data-testid="customization-card"]')) {
+        const shelf = SHELVES.find((name) => text.includes(name));
+        if (shelf && has(pack, shelf)) return source.replace(shelf, () => pack[shelf]);
       }
     }
     return null;

@@ -10,6 +10,8 @@ const fs = require('fs');
 const { loadPacks } = require('../lib/hooks');
 
 const SLOT = /\{\w+\}|\$\w+\$/g;
+// Product and model names stay exactly as they are, in every language.
+const NAMES = /\b(?:Gemini(?: (?:Neon|Helium|Carbon|Hydrogen|Pro|Flash))?|Claude|GPT|Kimi|Antigravity|Nano Banana)\b/g;
 const slots = (text) => (text.match(SLOT) || []).sort().join(' ');
 
 /** @returns {string[]} problems, empty when all is well */
@@ -25,6 +27,8 @@ function validate(packs) {
       if (typeof value !== 'string' || !value.trim()) problems.push(`${at} is empty`);
       else if (value !== value.trim() || key !== key.trim()) problems.push(`${at} has spaces at the ends`);
       else if (slots(key) !== slots(value)) problems.push(`${at} changed its placeholders: "${value}"`);
+      const renamed = (key.match(NAMES) || []).find((name) => !value.includes(name));
+      if (renamed) problems.push(`${at} changed the name ${renamed}: "${value}"`);
     }
   }
   // A template or a common string that only a few languages lack was forgotten there.
