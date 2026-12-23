@@ -340,9 +340,31 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
    * Settings 오른쪽 본문 패널을 감지하여 네이티브 스타일의 'Language / 언어' 설정 항목을 주입/동기화한다.
    * 왼쪽 좁은 네비게이션 사이드바(버튼/탭, 폭 < 360px)에는 절대 삽입하지 않는다.
    */
+  function isVerticallyStackedCard(cardEl) {
+    if (!cardEl || cardEl.children.length < 2) return false;
+    const style = window.getComputedStyle(cardEl);
+    // 가로 flex/inline-flex 행 컨테이너는 절대 카드가 아님
+    if (style && style.display && style.display.indexOf('flex') !== -1 && style.flexDirection !== 'column') {
+      return false;
+    }
+    if (style && style.display && style.display.indexOf('grid') !== -1) {
+      return false;
+    }
+    // 실제 렌더링 좌표로 첫 두 자식이 위→아래로 세로 적층되어 있는지 확인
+    const r0 = cardEl.children[0].getBoundingClientRect();
+    const r1 = cardEl.children[1].getBoundingClientRect();
+    if (r0.width < 320 || r1.width < 320) return false;
+    if (r1.top < r0.bottom - 6) return false;
+    if (Math.abs(r1.left - r0.left) > 24) return false;
+    // 단일 텍스트 컬럼이 아닌, 2개 이상의 설정 스위치/컨트롤을 포함하는 진짜 설정 카드인지 검증
+    const controls = cardEl.querySelectorAll('button, input, select, [role="switch"], [role="checkbox"]');
+    if (controls.length < 2) return false;
+    return true;
+  }
+
   /**
-   * Settings → General(일반) → Application 카드 내부의 마지막 행(Automatic check for updates)을 찾아
-   * 같은 카드 컨테이너와 참조 행 스타일을 반환한다.
+   * Settings → General(일반) → Application 카드(세로 스택 컨테이너)와
+   * 마지막 행(Automatic check for updates)을 정확히 찾아 반환한다.
    */
   function findApplicationCardTarget() {
     if (!document.body) return null;
@@ -368,19 +390,20 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
         if (rect.width === 0 && rect.height === 0) continue;
         if (rect.left < 200) continue;
 
-        // 'Automatic check for updates' 텍스트에서 위로 올라가며
-        // 형제 행(Prevent sleep / Keep in menu bar)을 가진 Application 카드 컨테이너를 찾는다.
+        // 텍스트에서 위로 올라가며 "세로로 쌓인 2개 이상 행을 가진" 진짜 Application 카드를 찾는다.
         let rowEl = el.parentElement;
-        for (let depth = 0; depth < 6 && rowEl && rowEl.parentElement; depth++) {
+        for (let depth = 0; depth < 8 && rowEl && rowEl.parentElement; depth++) {
           const cardEl = rowEl.parentElement;
           const rowRect = rowEl.getBoundingClientRect();
           const cardRect = cardEl.getBoundingClientRect();
           if (
-            cardEl.children.length >= 2 &&
             rowRect.width >= 360 &&
             cardRect.width >= 360 &&
             rowRect.height >= 36 &&
-            rowRect.height <= 180
+            rowRect.height <= 220 &&
+            cardRect.height >= 120 &&
+            cardRect.height <= 900 &&
+            isVerticallyStackedCard(cardEl)
           ) {
             return { cardEl, referenceRow: rowEl };
           }
@@ -458,8 +481,9 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
   function ensureSettingsLanguageControl() {
     const existing = document.getElementById(SETTINGS_CARD_ID);
     if (existing && existing.isConnected) {
-      const parentRect = existing.parentElement ? existing.parentElement.getBoundingClientRect() : null;
-      if (parentRect && (parentRect.width < 360 || parentRect.left < 200)) {
+      const parentEl = existing.parentElement;
+      const parentRect = parentEl ? parentEl.getBoundingClientRect() : null;
+      if (!parentEl || !isVerticallyStackedCard(parentEl) || (parentRect && (parentRect.width < 360 || parentRect.left < 200))) {
         existing.remove();
       } else {
         updateSettingsWidget(existing);
