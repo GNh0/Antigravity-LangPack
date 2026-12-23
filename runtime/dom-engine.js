@@ -44,17 +44,12 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
     '[data-testid*="diff"]',
   ];
 
-  // Settings 화면 내 'Appearance / App Settings / Theme' 섹션을 탐지하기 위한 앵커 원문
-  const SETTINGS_ANCHOR_TEXTS = new Set([
-    'appearance',
-    'app settings',
-    'conversation width',
-    'keep computer awake',
-    'run in background',
-    'auto-check for updates',
-    'tool execution policy',
-    'global settings',
-  ]);
+  // Application 카드 내부 행 탐색용 앵커 원문
+  const APPLICATION_ROW_ANCHORS = [
+    'automatic check for updates',
+    'keep in menu bar',
+    'prevent sleep',
+  ];
 
   const UI_LABELS = {
     en: {
@@ -342,39 +337,56 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
   }
 
   /**
-   * Settings 화면을 감지하여 네이티브 스타일의 'Language / 언어' 설정 항목을 주입/동기화한다.
+   * Settings 오른쪽 본문 패널을 감지하여 네이티브 스타일의 'Language / 언어' 설정 항목을 주입/동기화한다.
+   * 왼쪽 좁은 네비게이션 사이드바(버튼/탭, 폭 < 360px)에는 절대 삽입하지 않는다.
    */
-  function findSettingsAnchorContainer() {
+  /**
+   * Settings → General(일반) → Application 카드 내부의 마지막 행(Automatic check for updates)을 찾아
+   * 같은 카드 컨테이너와 참조 행 스타일을 반환한다.
+   */
+  function findApplicationCardTarget() {
     if (!document.body) return null;
     const candidates = document.querySelectorAll('h1, h2, h3, h4, label, span, div, p');
-    for (const el of candidates) {
-      if (el.id === SETTINGS_CARD_ID || el.closest('#' + SETTINGS_CARD_ID)) continue;
-      if (el.childNodes.length === 0 || el.childNodes.length > 3) continue;
 
-      let origText = '';
-      for (const child of el.childNodes) {
-        if (child.nodeType === 3) {
-          origText += getOriginalOrCurrentText(child);
+    for (const anchorText of APPLICATION_ROW_ANCHORS) {
+      for (const el of candidates) {
+        if (el.id === SETTINGS_CARD_ID || el.closest('#' + SETTINGS_CARD_ID)) continue;
+        if (el.closest('button, a, nav, aside, [role="tab"], [role="menuitem"], [role="option"], [role="navigation"]')) {
+          continue;
+        }
+        if (el.childNodes.length === 0 || el.childNodes.length > 3) continue;
+
+        let origText = '';
+        for (const child of el.childNodes) {
+          if (child.nodeType === 3) {
+            origText += getOriginalOrCurrentText(child);
+          }
+        }
+        if (origText.trim().toLowerCase() !== anchorText) continue;
+
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) continue;
+        if (rect.left < 200) continue;
+
+        // 'Automatic check for updates' 텍스트에서 위로 올라가며
+        // 형제 행(Prevent sleep / Keep in menu bar)을 가진 Application 카드 컨테이너를 찾는다.
+        let rowEl = el.parentElement;
+        for (let depth = 0; depth < 6 && rowEl && rowEl.parentElement; depth++) {
+          const cardEl = rowEl.parentElement;
+          const rowRect = rowEl.getBoundingClientRect();
+          const cardRect = cardEl.getBoundingClientRect();
+          if (
+            cardEl.children.length >= 2 &&
+            rowRect.width >= 360 &&
+            cardRect.width >= 360 &&
+            rowRect.height >= 36 &&
+            rowRect.height <= 180
+          ) {
+            return { cardEl, referenceRow: rowEl };
+          }
+          rowEl = cardEl;
         }
       }
-      const norm = origText.trim().toLowerCase();
-      if (!norm || !SETTINGS_ANCHOR_TEXTS.has(norm)) continue;
-
-      // 사이드바 탭 버튼이 아니라 실제 설정 본문 패널 안의 항목인지 확인 (폭이 충분히 넓고 main/dialog/scroll 영역 내부)
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) continue;
-      if (el.closest('nav, aside') && rect.left < 260) continue;
-
-      // 해당 설정 섹션 블록 컨테이너 탐색
-      let section = el.parentElement;
-      for (let depth = 0; depth < 4 && section && section.parentElement; depth++) {
-        const sRect = section.getBoundingClientRect();
-        if (sRect.width >= 320 && sRect.height >= 36 && sRect.height < 600) {
-          return section;
-        }
-        section = section.parentElement;
-      }
-      return el.parentElement;
     }
     return null;
   }
@@ -446,42 +458,75 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
   function ensureSettingsLanguageControl() {
     const existing = document.getElementById(SETTINGS_CARD_ID);
     if (existing && existing.isConnected) {
-      updateSettingsWidget(existing);
-      return;
+      const parentRect = existing.parentElement ? existing.parentElement.getBoundingClientRect() : null;
+      if (parentRect && (parentRect.width < 360 || parentRect.left < 200)) {
+        existing.remove();
+      } else {
+        updateSettingsWidget(existing);
+        return;
+      }
     }
 
-    const anchor = findSettingsAnchorContainer();
-    if (!anchor || !anchor.parentElement) return;
+    const target = findApplicationCardTarget();
+    if (!target || !target.cardEl) return;
 
-    const theme = detectThemeColors(anchor);
-    const card = document.createElement('div');
-    card.id = SETTINGS_CARD_ID;
-    card.setAttribute('data-langpack-ignore', 'true');
-    Object.assign(card.style, {
+    const { cardEl, referenceRow } = target;
+    const theme = detectThemeColors(referenceRow);
+    const refStyle = window.getComputedStyle(referenceRow);
+    const rowPadding = (refStyle && refStyle.padding && refStyle.padding !== '0px')
+      ? refStyle.padding
+      : '14px 16px';
+    const dividerColor = (refStyle && refStyle.borderTopColor && refStyle.borderTopWidth && refStyle.borderTopWidth !== '0px')
+      ? refStyle.borderTopColor
+      : theme.borderColor;
+
+    const row = document.createElement('div');
+    row.id = SETTINGS_CARD_ID;
+    row.setAttribute('data-langpack-ignore', 'true');
+    Object.assign(row.style, {
       display: 'flex',
+      flexWrap: 'wrap',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: '16px',
-      padding: '12px 14px',
-      margin: '10px 0',
-      borderRadius: '10px',
-      background: theme.cardBg,
-      border: '1px solid ' + theme.borderColor,
+      gap: '10px 16px',
+      padding: rowPadding,
+      borderTop: '1px solid ' + dividerColor,
       color: theme.textColor,
       boxSizing: 'border-box',
       width: '100%',
     });
 
     const left = document.createElement('div');
-    Object.assign(left.style, { display: 'flex', flexDirection: 'column', gap: '3px', minWidth: '0' });
+    Object.assign(left.style, {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '3px',
+      flex: '1 1 240px',
+      minWidth: '0',
+      wordBreak: 'keep-all',
+      overflowWrap: 'break-word',
+    });
 
     const title = document.createElement('div');
     title.setAttribute('data-role', 'lp-title');
-    Object.assign(title.style, { fontSize: '13px', fontWeight: '600', color: theme.textColor });
+    Object.assign(title.style, {
+      fontSize: '13.5px',
+      fontWeight: '600',
+      lineHeight: '1.35',
+      color: theme.textColor,
+      whiteSpace: 'normal',
+      wordBreak: 'keep-all',
+    });
 
     const desc = document.createElement('div');
     desc.setAttribute('data-role', 'lp-desc');
-    Object.assign(desc.style, { fontSize: '12px', color: theme.mutedColor });
+    Object.assign(desc.style, {
+      fontSize: '12px',
+      lineHeight: '1.45',
+      color: theme.mutedColor,
+      whiteSpace: 'normal',
+      wordBreak: 'keep-all',
+    });
 
     left.appendChild(title);
     left.appendChild(desc);
@@ -489,7 +534,8 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
     const select = document.createElement('select');
     select.id = SETTINGS_SELECT_ID;
     Object.assign(select.style, {
-      minWidth: '175px',
+      width: '190px',
+      maxWidth: '100%',
       padding: '6px 10px',
       borderRadius: '7px',
       border: '1px solid ' + theme.borderColor,
@@ -498,7 +544,7 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
       fontSize: '12.5px',
       cursor: 'pointer',
       outline: 'none',
-      flexShrink: '0',
+      flex: '0 0 auto',
     });
 
     select.addEventListener('change', () => {
@@ -512,12 +558,12 @@ function __agyLangpackStartDomEngine(ipcRenderer) {
       }).catch(() => {});
     });
 
-    card.appendChild(left);
-    card.appendChild(select);
+    row.appendChild(left);
+    row.appendChild(select);
 
-    // 앵커 섹션 바로 위(또는 아래)에 깔끔하게 삽입
-    anchor.parentElement.insertBefore(card, anchor);
-    updateSettingsWidget(card);
+    // Application 카드 내부 맨 아래(Automatic check for updates 바로 아래)에 네이티브 행으로 삽입
+    cardEl.appendChild(row);
+    updateSettingsWidget(row);
   }
 
   function scanRoot(root) {

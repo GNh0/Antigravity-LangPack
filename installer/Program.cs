@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -18,6 +19,310 @@ namespace AntigravityLangpackInstaller
         public string Code { get; set; }
         public string Name { get; set; }
         public override string ToString() { return Name; }
+    }
+
+    internal static class NativeUi
+    {
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
+        private static extern bool DestroyIcon(IntPtr handle);
+
+        public static void EnableDpiAwareness()
+        {
+            try
+            {
+                SetProcessDPIAware();
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine("[agy-langpack] SetProcessDPIAware failed: " + ex.Message);
+            }
+        }
+
+        public static void EnableDarkTitleBar(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            try
+            {
+                int useDark = 1;
+                if (DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDark, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref useDark, sizeof(int));
+                }
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine("[agy-langpack] EnableDarkTitleBar failed: " + ex.Message);
+            }
+        }
+
+        public static GraphicsPath CreateRoundedRect(Rectangle bounds, int radius)
+        {
+            var path = new GraphicsPath();
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return path;
+            }
+            int maxR = Math.Min(bounds.Width, bounds.Height) / 2;
+            int r = Math.Min(radius, maxR);
+            if (r <= 0)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+            int d = r * 2;
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        public static Icon CreateAppIcon()
+        {
+            using (var bmp = new Bitmap(32, 32))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using (var bgPath = CreateRoundedRect(new Rectangle(1, 1, 29, 29), 7))
+                using (var brush = new LinearGradientBrush(new Rectangle(0, 0, 32, 32),
+                    Color.FromArgb(59, 130, 246), Color.FromArgb(99, 102, 241), 45f))
+                {
+                    g.FillPath(brush, bgPath);
+                }
+                using (var pen = new Pen(Color.White, 1.8f))
+                {
+                    g.DrawEllipse(pen, 7, 7, 17, 17);
+                    g.DrawEllipse(pen, 11.5f, 7, 8f, 17f);
+                    g.DrawLine(pen, 7.5f, 15.5f, 23.5f, 15.5f);
+                }
+                IntPtr hIcon = bmp.GetHicon();
+                try
+                {
+                    using (var tempIcon = Icon.FromHandle(hIcon))
+                    {
+                        return (Icon)tempIcon.Clone();
+                    }
+                }
+                finally
+                {
+                    DestroyIcon(hIcon);
+                }
+            }
+        }
+    }
+
+    internal sealed class RoundedCard : Panel
+    {
+        public int CornerRadius { get; set; }
+        public Color FillColor { get; set; }
+        public Color BorderColor { get; set; }
+
+        public RoundedCard()
+        {
+            CornerRadius = 12;
+            FillColor = Color.FromArgb(22, 25, 34);
+            BorderColor = Color.FromArgb(40, 46, 61);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = NativeUi.CreateRoundedRect(rect, CornerRadius))
+            using (var fill = new SolidBrush(FillColor))
+            using (var border = new Pen(BorderColor, 1f))
+            {
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(border, path);
+            }
+        }
+    }
+
+    internal sealed class ModernButton : Control
+    {
+        private bool _hovered;
+        private bool _pressed;
+
+        public int CornerRadius { get; set; }
+        public Color FillColor { get; set; }
+        public Color HoverColor { get; set; }
+        public Color PressColor { get; set; }
+        public Color DisabledFillColor { get; set; }
+        public Color BorderColor { get; set; }
+        public Color TextColor { get; set; }
+        public Color DisabledTextColor { get; set; }
+
+        public ModernButton()
+        {
+            CornerRadius = 9;
+            FillColor = Color.FromArgb(37, 99, 235);
+            HoverColor = Color.FromArgb(59, 130, 246);
+            PressColor = Color.FromArgb(29, 78, 216);
+            DisabledFillColor = Color.FromArgb(30, 34, 46);
+            BorderColor = Color.Transparent;
+            TextColor = Color.White;
+            DisabledTextColor = Color.FromArgb(100, 110, 130);
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            _pressed = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _pressed = true;
+                Invalidate();
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            _pressed = false;
+            Invalidate();
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            Color bg = !Enabled ? DisabledFillColor : (_pressed ? PressColor : (_hovered ? HoverColor : FillColor));
+            Color fg = Enabled ? TextColor : DisabledTextColor;
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = NativeUi.CreateRoundedRect(rect, CornerRadius))
+            using (var fill = new SolidBrush(bg))
+            {
+                e.Graphics.FillPath(fill, path);
+                if (BorderColor != Color.Transparent)
+                {
+                    using (var pen = new Pen(BorderColor, 1f))
+                    {
+                        e.Graphics.DrawPath(pen, path);
+                    }
+                }
+            }
+            TextRenderer.DrawText(
+                e.Graphics,
+                Text,
+                Font,
+                ClientRectangle,
+                fg,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis
+            );
+        }
+    }
+
+    internal sealed class StatusPill : Control
+    {
+        public Color DotColor { get; set; }
+        public Color PillBgColor { get; set; }
+        public Color PillTextColor { get; set; }
+
+        public StatusPill()
+        {
+            DotColor = Color.FromArgb(148, 163, 184);
+            PillBgColor = Color.FromArgb(30, 35, 48);
+            PillTextColor = Color.FromArgb(203, 213, 225);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            int radius = Math.Max(4, (Height - 1) / 2);
+            using (var path = NativeUi.CreateRoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), radius))
+            using (var fill = new SolidBrush(PillBgColor))
+            {
+                e.Graphics.FillPath(fill, path);
+            }
+            using (var dot = new SolidBrush(DotColor))
+            {
+                e.Graphics.FillEllipse(dot, 10, (Height - 7) / 2, 7, 7);
+            }
+            var textRect = new Rectangle(22, 0, Width - 28, Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                Text,
+                Font,
+                textRect,
+                PillTextColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis
+            );
+        }
+    }
+
+    internal sealed class SlimProgressBar : Control
+    {
+        private int _value;
+        public int Value
+        {
+            get { return _value; }
+            set { _value = Math.Max(0, Math.Min(100, value)); Invalidate(); }
+        }
+
+        public SlimProgressBar()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.FromArgb(14, 16, 22);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            int r = Math.Max(2, Height / 2);
+            using (var trackPath = NativeUi.CreateRoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), r))
+            using (var trackBrush = new SolidBrush(Color.FromArgb(30, 34, 46)))
+            {
+                e.Graphics.FillPath(trackBrush, trackPath);
+            }
+            if (_value > 0)
+            {
+                int fillW = Math.Max(Height, (int)((Width - 1) * (_value / 100.0)));
+                using (var barPath = NativeUi.CreateRoundedRect(new Rectangle(0, 0, fillW, Height - 1), r))
+                using (var barBrush = new LinearGradientBrush(new Rectangle(0, 0, Math.Max(1, fillW), Math.Max(1, Height)),
+                    Color.FromArgb(59, 130, 246), Color.FromArgb(99, 102, 241), 0f))
+                {
+                    e.Graphics.FillPath(barBrush, barPath);
+                }
+            }
+        }
     }
 
     internal static class Msg
@@ -257,8 +562,22 @@ namespace AntigravityLangpackInstaller
         public static void WriteTextAtomic(string targetPath, string content)
         {
             string tmpPath = targetPath + ".tmp";
-            File.WriteAllText(tmpPath, content, Utf8NoBom);
-            ReplaceFileAtomic(tmpPath, targetPath);
+            try
+            {
+                File.WriteAllText(tmpPath, content, Utf8NoBom);
+                ReplaceFileAtomic(tmpPath, targetPath);
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(tmpPath)) File.Delete(tmpPath);
+                }
+                catch (Exception ex)
+                {
+                    Trace.WriteLine("[agy-langpack] Temp file cleanup failed (" + tmpPath + "): " + ex.Message);
+                }
+            }
         }
 
         public static void ReplaceFileAtomic(string tempSourcePath, string targetPath)
@@ -273,17 +592,9 @@ namespace AntigravityLangpackInstaller
             }
         }
 
-        public static string GetPackSummary()
+        public static int GetLanguageCount()
         {
-            var locales = GetAvailableLocales();
-            var names = new List<string>();
-            for (int i = 0; i < locales.Count && i < 6; i++)
-            {
-                var l = locales[i];
-                names.Add(l.Code == "en" ? "English" : l.Name.Split(' ')[0]);
-            }
-            string suffix = locales.Count > 6 ? " 외 " + (locales.Count - 6) + "개" : "";
-            return string.Format("{0}개 언어 포함 ({1}{2})", locales.Count, string.Join(" · ", names), suffix);
+            return GetAvailableLocales().Count;
         }
     }
 
@@ -333,212 +644,345 @@ namespace AntigravityLangpackInstaller
 
     internal sealed class MainForm : Form
     {
+        private readonly List<IDisposable> _ownedGdi = new List<IDisposable>();
         private string _appDir;
         private bool _isBusy;
         private bool _canUninstall;
+        private bool _logExpanded;
+        private int _compactHeight = 408;
+        private int _expandedHeight = 548;
+
+        private readonly StatusPill _statusPill;
         private readonly Label _lblPathVal;
-        private readonly Label _lblVersionVal;
-        private readonly Label _lblStatusVal;
-        private readonly Label _lblPackVal;
+        private readonly Label _lblLiveStatus;
         private readonly ComboBox _cmbDefaultLang;
-        private readonly Button _btnBrowse;
-        private readonly Button _btnInstall;
-        private readonly Button _btnUninstall;
-        private readonly Button _btnOpenFolder;
-        private readonly Button _btnRefresh;
+        private readonly ModernButton _btnBrowse;
+        private readonly ModernButton _btnInstall;
+        private readonly ModernButton _btnUninstall;
+        private readonly ModernButton _btnOpenFolder;
+        private readonly ModernButton _btnToggleLog;
         private readonly CheckBox _chkCollect;
-        private readonly ProgressBar _progress;
+        private readonly SlimProgressBar _progress;
+        private readonly RoundedCard _logCard;
         private readonly TextBox _txtLog;
+
+        private Font TrackFont(string family, float size, FontStyle style)
+        {
+            var f = new Font(family, size, style);
+            _ownedGdi.Add(f);
+            return f;
+        }
 
         public MainForm()
         {
-            Text = "Antigravity 언어팩 설치기 (Language Pack Setup)";
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = "Antigravity Language Pack";
+            var appIcon = NativeUi.CreateAppIcon();
+            _ownedGdi.Add(appIcon);
+            Icon = appIcon;
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            ClientSize = new Size(570, 558);
-            BackColor = Color.FromArgb(248, 250, 252);
-            Font = new Font("Malgun Gothic", 9.5f, FontStyle.Regular);
+            ClientSize = new Size(500, _compactHeight);
+            BackColor = Color.FromArgb(14, 16, 22);
+            ForeColor = Color.FromArgb(241, 245, 249);
+            Font = TrackFont("Malgun Gothic", 9.5f, FontStyle.Regular);
 
-            var header = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 84,
-                BackColor = Color.FromArgb(24, 34, 56),
-                Padding = new Padding(22, 14, 22, 14)
-            };
+            var fontTitle = TrackFont("Malgun Gothic", 15f, FontStyle.Bold);
+            var fontSub = TrackFont("Malgun Gothic", 8.8f, FontStyle.Regular);
+            var fontSection = TrackFont("Malgun Gothic", 8.5f, FontStyle.Bold);
+            var fontBody = TrackFont("Malgun Gothic", 9.2f, FontStyle.Regular);
+            var fontSmall = TrackFont("Malgun Gothic", 8.4f, FontStyle.Regular);
+            var fontInstallBtn = TrackFont("Malgun Gothic", 10f, FontStyle.Bold);
+            var fontRestoreBtn = TrackFont("Malgun Gothic", 9.5f, FontStyle.Bold);
+            var fontLog = TrackFont("Consolas", 8.5f, FontStyle.Regular);
+
+            // 상단 헤더 영역 (여백 중심의 미니멀 다크 레이아웃)
             var lblTitle = new Label
             {
-                Text = "Antigravity 언어팩 (Language Pack)",
-                ForeColor = Color.White,
-                Font = new Font("Malgun Gothic", 15f, FontStyle.Bold),
+                Text = "Antigravity Language Pack",
+                ForeColor = Color.FromArgb(248, 250, 252),
+                Font = fontTitle,
                 AutoSize = true,
-                Location = new Point(22, 13)
+                Location = new Point(24, 22),
+                BackColor = Color.Transparent
             };
+            Controls.Add(lblTitle);
+
             var lblSub = new Label
             {
-                Text = "설치 후 Antigravity 설정(Settings)에 언어 선택 항목이 추가됩니다 · 언제든 100% 복구 가능",
-                ForeColor = Color.FromArgb(191, 207, 232),
-                Font = new Font("Malgun Gothic", 8.8f, FontStyle.Regular),
+                Text = string.Format("{0}개 언어 지원 · 설정(Settings)에서 언제든 실시간 전환", EmbeddedAssets.GetLanguageCount()),
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Font = fontSub,
                 AutoSize = true,
-                Location = new Point(23, 47)
+                Location = new Point(25, 53),
+                BackColor = Color.Transparent
             };
-            header.Controls.Add(lblTitle);
-            header.Controls.Add(lblSub);
-            Controls.Add(header);
+            Controls.Add(lblSub);
 
-            var grpInfo = new GroupBox
+            _statusPill = new StatusPill
             {
-                Text = " 설치 정보 ",
-                Location = new Point(20, 98),
-                Size = new Size(530, 172),
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Font = new Font("Malgun Gothic", 9f, FontStyle.Bold)
+                Location = new Point(24, 80),
+                Size = new Size(210, 24),
+                Font = fontSmall,
+                Text = "확인 중..."
+            };
+            Controls.Add(_statusPill);
+
+            // 메인 설정 카드 (Antigravity 설정 카드와 동일한 다크 라운드 스타일)
+            var mainCard = new RoundedCard
+            {
+                Location = new Point(24, 118),
+                Size = new Size(452, 134),
+                CornerRadius = 12,
+                FillColor = Color.FromArgb(21, 24, 33),
+                BorderColor = Color.FromArgb(40, 46, 61)
             };
 
-            var regFont = new Font("Malgun Gothic", 9f, FontStyle.Regular);
-            AddInfoRow(grpInfo, "설치 경로", 26, out _lblPathVal, regFont, 355);
-            _btnBrowse = new Button
+            var lblPathCap = new Label
             {
-                Text = "변경...",
-                Location = new Point(455, 22),
-                Size = new Size(60, 25),
-                Font = regFont,
-                FlatStyle = FlatStyle.System
+                Text = "대상 앱 경로",
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Font = fontSection,
+                AutoSize = true,
+                Location = new Point(16, 14),
+                BackColor = Color.Transparent
+            };
+            mainCard.Controls.Add(lblPathCap);
+
+            _lblPathVal = new Label
+            {
+                Text = "-",
+                ForeColor = Color.FromArgb(226, 232, 240),
+                Font = fontBody,
+                Location = new Point(16, 34),
+                Size = new Size(348, 22),
+                AutoEllipsis = true,
+                BackColor = Color.Transparent
+            };
+            mainCard.Controls.Add(_lblPathVal);
+
+            _btnBrowse = new ModernButton
+            {
+                Text = "변경",
+                Location = new Point(374, 24),
+                Size = new Size(62, 30),
+                CornerRadius = 7,
+                FillColor = Color.FromArgb(32, 37, 50),
+                HoverColor = Color.FromArgb(45, 52, 69),
+                PressColor = Color.FromArgb(26, 30, 42),
+                BorderColor = Color.FromArgb(55, 63, 82),
+                TextColor = Color.FromArgb(226, 232, 240),
+                Font = fontSmall
             };
             _btnBrowse.Click += OnBrowseClick;
-            grpInfo.Controls.Add(_btnBrowse);
+            mainCard.Controls.Add(_btnBrowse);
 
-            AddInfoRow(grpInfo, "앱 버전", 54, out _lblVersionVal, regFont, 415);
-            AddInfoRow(grpInfo, "현재 상태", 80, out _lblStatusVal, new Font("Malgun Gothic", 9f, FontStyle.Bold), 415);
-            AddInfoRow(grpInfo, "내장 언어", 106, out _lblPackVal, regFont, 415);
-            _lblPackVal.Text = EmbeddedAssets.GetPackSummary();
-
-            var lblDefaultLang = new Label
+            // 카드 내부 구분선
+            var divider = new Panel
             {
-                Text = "초기 언어",
-                Location = new Point(14, 136),
-                Size = new Size(76, 22),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Font = regFont
+                Location = new Point(16, 67),
+                Size = new Size(420, 1),
+                BackColor = Color.FromArgb(36, 41, 55)
             };
+            mainCard.Controls.Add(divider);
+
+            var lblLangCap = new Label
+            {
+                Text = "초기 표시 언어",
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Font = fontSection,
+                AutoSize = true,
+                Location = new Point(16, 80),
+                BackColor = Color.Transparent
+            };
+            mainCard.Controls.Add(lblLangCap);
+
+            var lblLangSub = new Label
+            {
+                Text = "설치 후 앱 설정에서 변경 가능",
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Font = fontSmall,
+                AutoSize = true,
+                Location = new Point(16, 100),
+                BackColor = Color.Transparent
+            };
+            mainCard.Controls.Add(lblLangSub);
+
             _cmbDefaultLang = new ComboBox
             {
-                Location = new Point(94, 132),
-                Size = new Size(215, 26),
+                Location = new Point(236, 86),
+                Size = new Size(200, 28),
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = regFont
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(30, 34, 46),
+                ForeColor = Color.FromArgb(241, 245, 249),
+                Font = fontBody
             };
             foreach (var opt in EmbeddedAssets.GetAvailableLocales())
             {
                 _cmbDefaultLang.Items.Add(opt);
             }
             if (_cmbDefaultLang.Items.Count > 0) _cmbDefaultLang.SelectedIndex = 0;
+            mainCard.Controls.Add(_cmbDefaultLang);
 
-            var lblLangHint = new Label
-            {
-                Text = "(설치 후 앱 설정에서 변경 가능)",
-                Location = new Point(316, 136),
-                AutoSize = true,
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Font = new Font("Malgun Gothic", 8.5f, FontStyle.Regular)
-            };
-            grpInfo.Controls.Add(lblDefaultLang);
-            grpInfo.Controls.Add(_cmbDefaultLang);
-            grpInfo.Controls.Add(lblLangHint);
-            Controls.Add(grpInfo);
+            Controls.Add(mainCard);
 
-            _btnInstall = new Button
+            // 주요 버튼 2개 (둥근 모던 CTA)
+            _btnInstall = new ModernButton
             {
                 Text = "언어팩 설치 / 업데이트",
-                Location = new Point(20, 284),
-                Size = new Size(258, 48),
-                BackColor = Color.FromArgb(37, 99, 235),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Malgun Gothic", 10.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Location = new Point(24, 268),
+                Size = new Size(276, 46),
+                CornerRadius = 10,
+                FillColor = Color.FromArgb(59, 130, 246),
+                HoverColor = Color.FromArgb(79, 146, 252),
+                PressColor = Color.FromArgb(37, 99, 235),
+                TextColor = Color.White,
+                Font = fontInstallBtn
             };
-            _btnInstall.FlatAppearance.BorderSize = 0;
             _btnInstall.Click += OnInstallClick;
             Controls.Add(_btnInstall);
 
-            _btnUninstall = new Button
+            _btnUninstall = new ModernButton
             {
-                Text = "원본으로 복구 (제거)",
-                Location = new Point(292, 284),
-                Size = new Size(258, 48),
-                BackColor = Color.FromArgb(226, 232, 240),
-                ForeColor = Color.FromArgb(30, 41, 59),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Malgun Gothic", 10f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Text = "원본으로 복구",
+                Location = new Point(312, 268),
+                Size = new Size(164, 46),
+                CornerRadius = 10,
+                FillColor = Color.FromArgb(26, 30, 41),
+                HoverColor = Color.FromArgb(38, 44, 59),
+                PressColor = Color.FromArgb(20, 23, 33),
+                BorderColor = Color.FromArgb(48, 55, 72),
+                TextColor = Color.FromArgb(226, 232, 240),
+                Font = fontRestoreBtn
             };
-            _btnUninstall.FlatAppearance.BorderSize = 0;
             _btnUninstall.Click += OnUninstallClick;
             Controls.Add(_btnUninstall);
 
-            _chkCollect = new CheckBox
+            // 슬림 프로그레스바 + 한 줄 상태 메시지
+            _progress = new SlimProgressBar
             {
-                Text = "미번역 영문 UI 자동 수집 (Collector)",
-                Location = new Point(22, 346),
-                AutoSize = true,
-                Font = regFont,
-                ForeColor = Color.FromArgb(51, 65, 85)
-            };
-            _chkCollect.CheckedChanged += OnCollectChanged;
-            Controls.Add(_chkCollect);
-
-            _btnOpenFolder = new Button
-            {
-                Text = "언어팩 폴더 열기",
-                Location = new Point(338, 341),
-                Size = new Size(124, 28),
-                Font = regFont,
-                FlatStyle = FlatStyle.System
-            };
-            _btnOpenFolder.Click += OnOpenFolderClick;
-            Controls.Add(_btnOpenFolder);
-
-            _btnRefresh = new Button
-            {
-                Text = "새로고침",
-                Location = new Point(470, 341),
-                Size = new Size(80, 28),
-                Font = regFont,
-                FlatStyle = FlatStyle.System
-            };
-            _btnRefresh.Click += OnRefreshClick;
-            Controls.Add(_btnRefresh);
-
-            _progress = new ProgressBar
-            {
-                Location = new Point(20, 380),
-                Size = new Size(530, 10),
-                Style = ProgressBarStyle.Continuous,
+                Location = new Point(24, 328),
+                Size = new Size(452, 5),
                 Value = 0
             };
             Controls.Add(_progress);
 
+            _lblLiveStatus = new Label
+            {
+                Text = "준비 완료",
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Font = fontSmall,
+                Location = new Point(24, 339),
+                Size = new Size(452, 20),
+                AutoEllipsis = true,
+                BackColor = Color.Transparent
+            };
+            Controls.Add(_lblLiveStatus);
+
+            // 하단 보조 도구 바
+            _chkCollect = new CheckBox
+            {
+                Text = "미번역 자동 수집",
+                Location = new Point(25, 371),
+                AutoSize = true,
+                ForeColor = Color.FromArgb(148, 163, 184),
+                BackColor = Color.Transparent,
+                Font = fontSmall
+            };
+            _chkCollect.CheckedChanged += OnCollectChanged;
+            Controls.Add(_chkCollect);
+
+            _btnOpenFolder = new ModernButton
+            {
+                Text = "언어팩 폴더",
+                Location = new Point(282, 366),
+                Size = new Size(92, 28),
+                CornerRadius = 7,
+                FillColor = Color.FromArgb(21, 24, 33),
+                HoverColor = Color.FromArgb(32, 37, 50),
+                PressColor = Color.FromArgb(17, 20, 28),
+                BorderColor = Color.FromArgb(40, 46, 61),
+                TextColor = Color.FromArgb(186, 198, 214),
+                Font = fontSmall
+            };
+            _btnOpenFolder.Click += OnOpenFolderClick;
+            Controls.Add(_btnOpenFolder);
+
+            _btnToggleLog = new ModernButton
+            {
+                Text = "상세 로그 ▾",
+                Location = new Point(382, 366),
+                Size = new Size(94, 28),
+                CornerRadius = 7,
+                FillColor = Color.FromArgb(21, 24, 33),
+                HoverColor = Color.FromArgb(32, 37, 50),
+                PressColor = Color.FromArgb(17, 20, 28),
+                BorderColor = Color.FromArgb(40, 46, 61),
+                TextColor = Color.FromArgb(186, 198, 214),
+                Font = fontSmall
+            };
+            _btnToggleLog.Click += OnToggleLogClick;
+            Controls.Add(_btnToggleLog);
+
+            // 접이식 로그 카드 (기본 숨김)
+            _logCard = new RoundedCard
+            {
+                Location = new Point(24, 408),
+                Size = new Size(452, 122),
+                CornerRadius = 10,
+                FillColor = Color.FromArgb(10, 12, 17),
+                BorderColor = Color.FromArgb(35, 40, 54),
+                Visible = false
+            };
+
             _txtLog = new TextBox
             {
-                Location = new Point(20, 400),
-                Size = new Size(530, 138),
+                Location = new Point(10, 8),
+                Size = new Size(432, 106),
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.FromArgb(226, 232, 240),
-                BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Consolas", 8.8f)
+                BackColor = Color.FromArgb(10, 12, 17),
+                ForeColor = Color.FromArgb(186, 198, 214),
+                BorderStyle = BorderStyle.None,
+                Font = fontLog
             };
-            Controls.Add(_txtLog);
+            _logCard.Controls.Add(_txtLog);
+            Controls.Add(_logCard);
+
+            ResumeLayout(false);
+            PerformLayout();
+            _compactHeight = _btnToggleLog.Bottom + 16;
+            _expandedHeight = _logCard.Bottom + 16;
+            ClientSize = new Size(ClientSize.Width, _compactHeight);
 
             _appDir = AppLocator.FindDefaultAppDir();
             LoadConfigToUi();
             RefreshStatus();
-            Log("준비 완료. 설치 후 Antigravity 설정(Settings) 화면에서 언어를 변경할 수 있습니다.");
+            Log("준비 완료. 설치 후 Antigravity 설정(일반 → Application)에서 언어를 변경할 수 있습니다.");
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (var item in _ownedGdi)
+                {
+                    try { item.Dispose(); } catch (Exception ex) { Trace.WriteLine("[agy-langpack] GDI dispose error: " + ex.Message); }
+                }
+                _ownedGdi.Clear();
+            }
+            base.Dispose(disposing);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            NativeUi.EnableDarkTitleBar(Handle);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -552,27 +996,12 @@ namespace AntigravityLangpackInstaller
             base.OnFormClosing(e);
         }
 
-        private static void AddInfoRow(Control parent, string labelText, int top, out Label valueLabel, Font valFont, int width)
+        private void OnToggleLogClick(object sender, EventArgs e)
         {
-            var lbl = new Label
-            {
-                Text = labelText,
-                Location = new Point(14, top),
-                Size = new Size(76, 20),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Font = new Font("Malgun Gothic", 9f, FontStyle.Regular)
-            };
-            valueLabel = new Label
-            {
-                Text = "-",
-                Location = new Point(94, top),
-                Size = new Size(width, 20),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                Font = valFont,
-                AutoEllipsis = true
-            };
-            parent.Controls.Add(lbl);
-            parent.Controls.Add(valueLabel);
+            _logExpanded = !_logExpanded;
+            _logCard.Visible = _logExpanded;
+            _btnToggleLog.Text = _logExpanded ? "상세 로그 ▴" : "상세 로그 ▾";
+            ClientSize = new Size(ClientSize.Width, _logExpanded ? _expandedHeight : _compactHeight);
         }
 
         private void LoadConfigToUi()
@@ -608,9 +1037,21 @@ namespace AntigravityLangpackInstaller
             if (InvokeRequired)
             {
                 if (!IsHandleCreated) return;
-                try { BeginInvoke(new Action<string>(Log), msg); } catch (ObjectDisposedException) { }
+                try
+                {
+                    BeginInvoke(new Action<string>(Log), msg);
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+                catch (InvalidOperationException)
+                {
+                    return;
+                }
                 return;
             }
+            _lblLiveStatus.Text = msg;
             string line = string.Format("[{0:HH:mm:ss}] {1}", DateTime.Now, msg);
             if (_txtLog.TextLength > 0) _txtLog.AppendText(Environment.NewLine);
             _txtLog.AppendText(line);
@@ -622,7 +1063,18 @@ namespace AntigravityLangpackInstaller
             if (InvokeRequired)
             {
                 if (!IsHandleCreated) return;
-                try { BeginInvoke(new Action<bool, int>(SetBusy), busy, progress); } catch (ObjectDisposedException) { }
+                try
+                {
+                    BeginInvoke(new Action<bool, int>(SetBusy), busy, progress);
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+                catch (InvalidOperationException)
+                {
+                    return;
+                }
                 return;
             }
             _isBusy = busy;
@@ -630,11 +1082,20 @@ namespace AntigravityLangpackInstaller
             _btnInstall.Enabled = !busy && hasAsar;
             _btnUninstall.Enabled = !busy && hasAsar && _canUninstall;
             _btnBrowse.Enabled = !busy;
-            _btnRefresh.Enabled = !busy;
             _cmbDefaultLang.Enabled = !busy;
             _chkCollect.Enabled = !busy;
-            _progress.Style = busy && progress == 0 ? ProgressBarStyle.Marquee : ProgressBarStyle.Continuous;
             if (progress >= 0 && progress <= 100) _progress.Value = progress;
+        }
+
+        private void SetStatusBadge(string text, Color dotColor, Color bgColor, Color textColor)
+        {
+            _statusPill.Text = text;
+            _statusPill.DotColor = dotColor;
+            _statusPill.PillBgColor = bgColor;
+            _statusPill.PillTextColor = textColor;
+            int w = TextRenderer.MeasureText(text, _statusPill.Font).Width + 36;
+            _statusPill.Width = Math.Max(140, Math.Min(452, w));
+            _statusPill.Invalidate();
         }
 
         private void RefreshStatus()
@@ -643,10 +1104,8 @@ namespace AntigravityLangpackInstaller
             string asarPath = AppLocator.GetAsarPath(_appDir);
             if (asarPath == null)
             {
-                _lblPathVal.Text = "Antigravity 설치 폴더를 찾지 못했습니다 (변경 버튼으로 지정)";
-                _lblVersionVal.Text = "-";
-                _lblStatusVal.Text = "미감지";
-                _lblStatusVal.ForeColor = Color.FromArgb(185, 28, 28);
+                _lblPathVal.Text = "Antigravity 폴더를 찾지 못했습니다 (변경 버튼으로 지정)";
+                SetStatusBadge("Antigravity 미감지", Color.FromArgb(248, 113, 113), Color.FromArgb(45, 22, 26), Color.FromArgb(252, 165, 165));
                 _canUninstall = false;
                 _btnInstall.Enabled = false;
                 _btnUninstall.Enabled = false;
@@ -657,7 +1116,7 @@ namespace AntigravityLangpackInstaller
             try
             {
                 string pkgJson = AsarPatcher.ReadFileText(asarPath, "package.json");
-                string versionText = "알 수 없음";
+                string versionText = "";
                 if (!string.IsNullOrEmpty(pkgJson))
                 {
                     var ser = new JavaScriptSerializer();
@@ -667,22 +1126,20 @@ namespace AntigravityLangpackInstaller
                         versionText = "v" + Convert.ToString(pkg["version"]);
                     }
                 }
-                _lblVersionVal.Text = versionText;
 
                 string mainJs = AsarPatcher.ReadFileText(asarPath, "dist/main.js") ?? "";
                 string preloadJs = AsarPatcher.ReadFileText(asarPath, "dist/preload.js") ?? "";
                 bool installed = HookMarkers.HasMainHook(mainJs) && HookMarkers.HasPreloadHook(preloadJs);
                 bool hasBackup = File.Exists(AppLocator.GetBackupPath(asarPath));
 
+                string verSuffix = string.IsNullOrEmpty(versionText) ? "" : " · " + versionText;
                 if (installed)
                 {
-                    _lblStatusVal.Text = hasBackup ? "언어팩 설치됨 (원본 백업 보유)" : "언어팩 설치됨";
-                    _lblStatusVal.ForeColor = Color.FromArgb(22, 163, 74);
+                    SetStatusBadge("언어팩 설치됨" + verSuffix, Color.FromArgb(52, 211, 153), Color.FromArgb(16, 43, 36), Color.FromArgb(110, 231, 183));
                 }
                 else
                 {
-                    _lblStatusVal.Text = "미설치 (기본 상태)";
-                    _lblStatusVal.ForeColor = Color.FromArgb(71, 85, 105);
+                    SetStatusBadge("미설치 (원본)" + verSuffix, Color.FromArgb(148, 163, 184), Color.FromArgb(30, 35, 48), Color.FromArgb(203, 213, 225));
                 }
                 _canUninstall = installed || hasBackup;
                 _btnInstall.Enabled = !_isBusy;
@@ -690,18 +1147,12 @@ namespace AntigravityLangpackInstaller
             }
             catch (Exception ex)
             {
-                _lblVersionVal.Text = "읽기 오류";
-                _lblStatusVal.Text = ex.Message;
-                _lblStatusVal.ForeColor = Color.FromArgb(185, 28, 28);
+                SetStatusBadge("읽기 오류", Color.FromArgb(248, 113, 113), Color.FromArgb(45, 22, 26), Color.FromArgb(252, 165, 165));
+                Log("상태 확인 오류: " + ex.Message);
                 _canUninstall = false;
                 _btnInstall.Enabled = false;
                 _btnUninstall.Enabled = false;
             }
-        }
-
-        private void OnRefreshClick(object sender, EventArgs e)
-        {
-            RefreshStatus();
         }
 
         private void OnBrowseClick(object sender, EventArgs e)
@@ -727,36 +1178,57 @@ namespace AntigravityLangpackInstaller
             }
         }
 
+        private void SetCollectCheckboxSilently(bool checkedState)
+        {
+            _chkCollect.CheckedChanged -= OnCollectChanged;
+            _chkCollect.Checked = checkedState;
+            _chkCollect.CheckedChanged += OnCollectChanged;
+        }
+
         private void OnCollectChanged(object sender, EventArgs e)
         {
             if (_isBusy) return;
+            bool targetState = _chkCollect.Checked;
             try
             {
                 Dictionary<string, object> cfg;
                 string readErr;
                 if (!EmbeddedAssets.TryReadConfig(out cfg, out readErr))
                 {
+                    SetCollectCheckboxSilently(!targetState);
                     Log("[경고] 기존 설정 파일 읽기 실패: " + readErr);
                     return;
                 }
                 bool enabled = EmbeddedAssets.SafeReadBool(cfg, "enabled", true);
                 string locale = cfg.ContainsKey("locale") ? Convert.ToString(cfg["locale"]) : "ko";
-                EmbeddedAssets.SaveConfig(enabled, locale, _chkCollect.Checked);
-                Log(_chkCollect.Checked ? "미번역 수집기 ON (앱 실행 중이면 자동 반영)" : "미번역 수집기 OFF");
+                EmbeddedAssets.SaveConfig(enabled, locale, targetState);
+                Log(targetState ? "미번역 수집기 ON" : "미번역 수집기 OFF");
             }
             catch (Exception ex)
             {
+                SetCollectCheckboxSilently(!targetState);
                 Log("설정 저장 실패: " + ex.Message);
             }
         }
 
         private void OnOpenFolderClick(object sender, EventArgs e)
         {
-            string target = Directory.Exists(Path.Combine(EmbeddedAssets.DeployedAppDir, "locales"))
-                ? Path.Combine(EmbeddedAssets.DeployedAppDir, "locales")
-                : EmbeddedAssets.UserDataDir;
-            Directory.CreateDirectory(target);
-            Process.Start("explorer.exe", "\"" + target + "\"");
+            try
+            {
+                string target = Directory.Exists(Path.Combine(EmbeddedAssets.DeployedAppDir, "locales"))
+                    ? Path.Combine(EmbeddedAssets.DeployedAppDir, "locales")
+                    : EmbeddedAssets.UserDataDir;
+                Directory.CreateDirectory(target);
+                using (var proc = Process.Start("explorer.exe", "\"" + target + "\""))
+                {
+                    // Process handle released on dispose
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("[오류] 폴더 열기 실패: " + ex.Message);
+                Msg.Error(this, "언어팩 폴더를 열지 못했습니다:\n" + ex.Message, "폴더 열기 오류");
+            }
         }
 
         private static bool HasRunningAntigravity()
@@ -815,13 +1287,16 @@ namespace AntigravityLangpackInstaller
             string exe = AppLocator.GetExePath(_appDir);
             if (exe == null)
             {
-                Log("[안내] Antigravity.exe를 찾지 못해 자동 실행을 건너뛰었습니다.");
+                Log("Antigravity.exe를 찾지 못해 자동 실행을 건너뛰었습니다.");
                 return false;
             }
             try
             {
-                Log("Antigravity 실행 중: " + exe);
-                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
+                Log("Antigravity 실행 중...");
+                using (var proc = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true }))
+                {
+                    // Process handle released on dispose
+                }
                 return true;
             }
             catch (Exception ex)
@@ -841,7 +1316,7 @@ namespace AntigravityLangpackInstaller
             {
                 if (!Msg.Confirm(
                     this,
-                    "Antigravity가 현재 실행 중입니다.\n\n안전하게 적용하려면 Antigravity를 종료해야 합니다.\n지금 종료하고 완료 후 자동으로 다시 실행할까요?",
+                    "Antigravity가 현재 실행 중입니다.\n\n안전하게 적용하려면 Antigravity를 종료해야 합니다.\n지금 종료하고 설치 후 자동으로 다시 실행할까요?",
                     "Antigravity 종료 확인"))
                 {
                     Log("설치가 취소되었습니다.");
@@ -867,7 +1342,7 @@ namespace AntigravityLangpackInstaller
 
                 await Task.Run(() =>
                 {
-                    Log("1/4 다국어 언어팩 및 런타임 배포 중 (초기 언어: " + initialLocale + ")...");
+                    Log("1/4 다국어 언어팩 배포 중...");
                     EmbeddedAssets.DeployRuntimeFiles(initialLocale, collectMissing);
                     SetBusy(true, 40);
 
@@ -882,22 +1357,36 @@ namespace AntigravityLangpackInstaller
                     bool alreadyHooked = HookMarkers.HasMainHook(mainJs) || HookMarkers.HasPreloadHook(preloadJs);
                     if (!alreadyHooked)
                     {
-                        Log("2/4 최신 원본 app.asar 백업 저장 중...");
+                        Log("2/4 최신 원본 app.asar 백업 중...");
                         string tmpBak = backupPath + ".tmp";
-                        File.Copy(asarPath, tmpBak, true);
-                        EmbeddedAssets.ReplaceFileAtomic(tmpBak, backupPath);
+                        try
+                        {
+                            File.Copy(asarPath, tmpBak, true);
+                            EmbeddedAssets.ReplaceFileAtomic(tmpBak, backupPath);
+                        }
+                        finally
+                        {
+                            try
+                            {
+                                if (File.Exists(tmpBak)) File.Delete(tmpBak);
+                            }
+                            catch (Exception tmpEx)
+                            {
+                                Trace.WriteLine("[agy-langpack] Backup tmp cleanup failed: " + tmpEx.Message);
+                            }
+                        }
                     }
                     else if (File.Exists(backupPath))
                     {
-                        Log("2/4 기존 원본 백업 유지 확인.");
+                        Log("2/4 기존 원본 백업 유지 확인");
                     }
                     else
                     {
-                        Log("2/4 이미 훅이 적용된 상태이며 기존 백업 파일이 없습니다 (복구 시 훅만 안전하게 제거됩니다).");
+                        Log("2/4 백업 없음 (복구 시 훅만 안전하게 제거)");
                     }
                     SetBusy(true, 65);
 
-                    Log("3/4 언어팩 훅 및 설정 UI 모듈 적용 중...");
+                    Log("3/4 언어팩 모듈 적용 중...");
                     string domEngine = EmbeddedAssets.ReadResourceText("dom-engine.js");
                     string patchedMain = HookMarkers.ApplyMainHook(mainJs);
                     string patchedPreload = HookMarkers.ApplyPreloadHook(preloadJs, domEngine);
@@ -914,7 +1403,14 @@ namespace AntigravityLangpackInstaller
                     }
                     finally
                     {
-                        try { if (File.Exists(tmpAsar)) File.Delete(tmpAsar); } catch { }
+                        try
+                        {
+                            if (File.Exists(tmpAsar)) File.Delete(tmpAsar);
+                        }
+                        catch (Exception tmpEx)
+                        {
+                            Trace.WriteLine("[agy-langpack] Install tmp cleanup failed: " + tmpEx.Message);
+                        }
                     }
                     SetBusy(true, 95);
                     Log("4/4 언어팩 설치 완료!");
@@ -932,7 +1428,7 @@ namespace AntigravityLangpackInstaller
                         : "언어팩 설치가 완료되었습니다. Antigravity를 직접 실행해 주세요.";
                     Msg.Info(
                         this,
-                        tail + "\n\n이제 Antigravity의 설정(Settings) 화면에 [언어 (Language)] 메뉴가 추가되며,\n원하는 언어로 실시간 전환할 수 있습니다. (단축키: Ctrl+Alt+L)",
+                        tail + "\n\n설정(일반 → Application)에서 언제든 언어를 전환할 수 있습니다.\n(단축키: Ctrl+Alt+L)",
                         "설치 완료"
                     );
                 }
@@ -940,7 +1436,7 @@ namespace AntigravityLangpackInstaller
                 {
                     if (Msg.ConfirmInfo(
                         this,
-                        "언어팩 설치가 완료되었습니다!\n\nAntigravity 설정(Settings) 화면에서 [언어 (Language)]를 바로 변경할 수 있습니다.\n지금 바로 Antigravity를 실행할까요?",
+                        "언어팩 설치가 완료되었습니다!\n\n설정(일반 → Application)에서 언어를 바로 변경할 수 있습니다.\n지금 바로 Antigravity를 실행할까요?",
                         "설치 완료"))
                     {
                         RelaunchAntigravity();
@@ -951,7 +1447,7 @@ namespace AntigravityLangpackInstaller
             {
                 SetBusy(false, 0);
                 RefreshStatus();
-                Log("[오류] 파일 접근 실패: " + ioEx.Message);
+                Log("[오류] " + ioEx.Message);
                 if (!IsDisposed)
                 {
                     Msg.Error(
@@ -1008,7 +1504,7 @@ namespace AntigravityLangpackInstaller
                     string backupPath = AppLocator.GetBackupPath(asarPath);
                     if (File.Exists(backupPath))
                     {
-                        Log("원본 백업 파일로 100% 복구 중...");
+                        Log("원본 백업으로 복구 중...");
                         string tmpRestore = asarPath + ".restore.tmp";
                         try
                         {
@@ -1017,7 +1513,14 @@ namespace AntigravityLangpackInstaller
                         }
                         finally
                         {
-                            try { if (File.Exists(tmpRestore)) File.Delete(tmpRestore); } catch { }
+                            try
+                            {
+                                if (File.Exists(tmpRestore)) File.Delete(tmpRestore);
+                            }
+                            catch (Exception tmpEx)
+                            {
+                                Trace.WriteLine("[agy-langpack] Restore tmp cleanup failed: " + tmpEx.Message);
+                            }
                         }
                         try
                         {
@@ -1025,7 +1528,7 @@ namespace AntigravityLangpackInstaller
                         }
                         catch (Exception delEx)
                         {
-                            Log("[경고] 백업 파일 삭제 실패 (수동 삭제 가능): " + delEx.Message);
+                            Log("[경고] 백업 파일 삭제 실패: " + delEx.Message);
                         }
                     }
                     else
@@ -1049,7 +1552,14 @@ namespace AntigravityLangpackInstaller
                         }
                         finally
                         {
-                            try { if (File.Exists(tmpAsar)) File.Delete(tmpAsar); } catch { }
+                            try
+                            {
+                                if (File.Exists(tmpAsar)) File.Delete(tmpAsar);
+                            }
+                            catch (Exception tmpEx)
+                            {
+                                Trace.WriteLine("[agy-langpack] Uninstall tmp cleanup failed: " + tmpEx.Message);
+                            }
                         }
                     }
                     SetBusy(true, 95);
@@ -1086,6 +1596,7 @@ namespace AntigravityLangpackInstaller
                 return RunSelfTest();
             }
 
+            NativeUi.EnableDpiAwareness();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
@@ -1142,7 +1653,14 @@ namespace AntigravityLangpackInstaller
                     }
                     finally
                     {
-                        try { if (File.Exists(tmpOut)) File.Delete(tmpOut); } catch { }
+                        try
+                        {
+                            if (File.Exists(tmpOut)) File.Delete(tmpOut);
+                        }
+                        catch (Exception tmpEx)
+                        {
+                            Trace.WriteLine("[agy-langpack] SelfTest tmp cleanup failed: " + tmpEx.Message);
+                        }
                     }
                 }
                 return 0;
