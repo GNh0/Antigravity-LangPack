@@ -294,7 +294,11 @@ namespace AntigravityLangpackInstaller
         public int Value
         {
             get { return _value; }
-            set { _value = Math.Max(0, Math.Min(100, value)); Invalidate(); }
+            set
+            {
+                _value = Math.Max(0, Math.Min(100, value));
+                Invalidate();
+            }
         }
 
         public SlimProgressBar()
@@ -968,15 +972,28 @@ namespace AntigravityLangpackInstaller
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
+            try
             {
-                foreach (var item in _ownedGdi)
-                {
-                    try { item.Dispose(); } catch (Exception ex) { Trace.WriteLine("[agy-langpack] GDI dispose error: " + ex.Message); }
-                }
-                _ownedGdi.Clear();
+                base.Dispose(disposing);
             }
-            base.Dispose(disposing);
+            finally
+            {
+                if (disposing)
+                {
+                    foreach (var item in _ownedGdi)
+                    {
+                        try
+                        {
+                            item.Dispose();
+                        }
+                        catch (Exception ex)
+                        {
+                            Trace.WriteLine("[agy-langpack] GDI dispose error: " + ex.Message);
+                        }
+                    }
+                    _ownedGdi.Clear();
+                }
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
